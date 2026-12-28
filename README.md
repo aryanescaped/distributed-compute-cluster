@@ -1,10 +1,18 @@
 # Distributed Compute Cluster
 
-## 1. What the project does
+Run programs across a pool of worker machines from one command-line client. The scheduler matches each job to available CPU, memory and GPU capacity, then streams output back to the client. If a worker goes offline, the scheduler can requeue its jobs.
 
-This is our OSN course project: a small cluster that runs submitted programs across worker machines. The **scheduler** keeps the queue and chooses a worker, the **worker** runs the program under resource limits, and the **client** provides the commands to submit and manage jobs.
+[Run locally](#start-with-three-terminals) · [Client commands](#3-client-commands) · [Scheduling policy](#4-scheduler-and-decision-order) · [Network protocol](#communication-reference)
 
-The implementation is in C. Programs communicate over TCP, and workers and clients use UDP broadcast to find the scheduler. The sections below follow the order of the project question.
+## 1. How a job runs
+
+1. The [client](src/client/) submits an executable, its resource requirements and any dependencies.
+2. The [scheduler](src/scheduler/) waits for dependencies, applies FIFO or priority scheduling and reserves resources on a worker.
+3. The [worker](src/worker/) runs the program, sends heartbeats and reports output and completion. The scheduler releases the reservation when the run ends.
+
+This OSN course project is written in C11. Clients and workers discover the scheduler over UDP and exchange commands and job data over TCP.
+
+> **Run on a trusted lab network.** The cluster executes submitted programs. The protocol does not authenticate usernames or encrypt traffic.
 
 ## 2. Build and start the system
 
@@ -14,7 +22,7 @@ You'll need a C11 compiler (`cc`, GCC or Clang), Make, and a POSIX environment. 
 make all
 ```
 
-This creates `scheduler`, `worker` and `client` in the project root, linked to the compiled programs in `build/`. These are the command lines from the question:
+This creates `scheduler`, `worker` and `client` in the project root, linked to the compiled programs in `build/`.
 
 ```text
 ./scheduler <port> <FIFO|PRIORITY> [-discovery-port <port>]
@@ -118,7 +126,7 @@ Job state changes appear as `[Event]` messages even while the client is idle. Jo
 
 The scheduler uses one nonblocking `poll()` loop for connections, timers and cluster state. A background thread prepares executable snapshots; its results return to the main loop. Fresh admission is limited to 1024 pending jobs. Internal recovery requeues are kept even when admission is full.
 
-Each scheduling pass follows the question's order:
+The scheduler makes these decisions on each pass:
 
 1. Consider QUEUED jobs. WAITING jobs stay out until their dependencies complete.
 2. Under PRIORITY, improve effective priority every 10 queued seconds, down to 1.
@@ -285,10 +293,10 @@ src/worker/    execution, limits, telemetry, cache and checkpoints
 src/client/    interactive commands, events and output following
 ```
 
-Copy `src/`, `include/`, `Makefile` and `README.md` together into the final repository. Rebuild with `make all`, and remove generated executables/object files with `make clean`.
+Build with `make all` and remove generated binaries and object files with `make clean`. The build requires no Python or Docker dependencies.
 
-The repository is a source-only package. It does not require Python, Docker or the development test harness to build or run. The standalone handoff documents have been consolidated here. Build outputs, test artifacts, editor settings, screenshots and local planning notes are not part of the submission.
+### Test coverage and limitations
 
-Linux/WSL and isolated Linux-container checks are recorded outside the repository. A native Mac run and a physical two-machine personal-hotspot run still need to be completed by the team. Check the course portal for the submission destination, any required archive/report format, AI-use declaration policy and cutoff time; the supplied question screenshots do not define those administrative details.
+The team recorded Linux, WSL and isolated Linux container checks outside this repository. Native macOS and physical two-machine hotspot tests remain unconfirmed.
 
 Jobs, templates, retained logs and checkpoints are kept in scheduler memory and do not survive its restart. Worker executable caches remain while their directory exists. Username login has no password or TLS; use a trusted course/lab network.
